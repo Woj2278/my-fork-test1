@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>테트리스 - 바이브 코딩 실습</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111827; color: #f3f4f6;
+    font-family: Arial, sans-serif; }
+  h1 { text-align: center; margin: 20px 0; }
+  .game { display: flex; justify-content: center; align-items: flex-start;
+    gap: 20px; padding: 0 12px 20px; flex-wrap: wrap; }
+  canvas { background: #080d17; border: 2px solid #64748b; }
+  .panel { width: 185px; padding: 16px; background: #1f2937;
+    border: 1px solid #475569; border-radius: 8px; }
+  .panel p { margin: 12px 0; }
+  button { width: 100%; padding: 10px; cursor: pointer;
+    border: 0; border-radius: 4px; background: #2563eb; color: white; }
+  #status { color: #fbbf24; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>TETRIS</h1>
+<div class="game">
+  <canvas id="board" width="280" height="560"></canvas>
+  <div class="panel">
+    <p>Score: <span id="score">0</span></p>
+    <p>Level: <span id="level">1</span></p>
+    <p>Lines: <span id="lines">0</span></p>
+    <p>← → 이동 / ↑ 회전 / ↓ 하강</p>
+    <p id="status">Playing</p>
+    <button id="restart">다시 시작</button>
+  </div>
+</div>
+<script>
+const COLS = 10, ROWS = 20, BLOCK = 28;
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const SHAPES = [
+  [[1,1,1,1]], [[1,1],[1,1]], [[0,1,0],[1,1,1]],
+  [[0,1,1],[1,1,0]], [[1,1,0],[0,1,1]],
+  [[1,0,0],[1,1,1]], [[0,0,1],[1,1,1]]
+];
+const COLORS = [
+  '#22d3ee', '#facc15', '#a855f7', '#22c55e',
+  '#ef4444', '#3b82f6', '#f97316'
+];
+let board, currentPiece, score, level, lines;
+let gameOver, dropInterval, lastDrop;
+
+// 각 행을 독립적으로 생성하여 빈 칸을 null로 초기화한다.
+function initBoard() {
+  board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+}
+
+// 7개 블록 중 하나를 선택하고 보드 상단 중앙에 배치한다.
+function createPiece() {
+  const i = Math.floor(Math.random() * SHAPES.length);
+  const shape = SHAPES[i].map(row => row.slice());
+  currentPiece = { shape, color: COLORS[i],
+    x: Math.floor((COLS - shape[0].length) / 2), y: 0 };
+  if (isCollision(currentPiece, 0, 0)) gameOver = true;
+}
+
+// 이동할 위치에서 벽, 바닥, 이미 고정된 블록과의 충돌을 확인한다.
+function isCollision(piece, dx = 0, dy = 0) {
+  for (let r = 0; r < piece.shape.length; r++) {
+    for (let c = 0; c < piece.shape[r].length; c++) {
+      if (!piece.shape[r][c]) continue;
+      const x = piece.x + c + dx, y = piece.y + r + dy;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && board[y][x] !== null) return true;
+    }
+  }
+  return false;
+}
+
+// 행과 열을 교환하고 원래 행의 역순으로 읽어 90도 회전한다.
+function rotate(shape) {
+  return shape[0].map((_, c) => shape.map(row => row[c]).reverse());
+}
+
+// 현재 블록의 채워진 칸만 보드에 색상으로 기록한다.
+function placePiece() {
+  const { shape, x, y, color } = currentPiece;
+  shape.forEach((row, r) => row.forEach((cell, c) => {
+    if (cell) board[y + r][x + c] = color;
+  }));
+}
+
+// 꽉 찬 행을 제거하고 같은 수의 빈 행을 위쪽에 추가한다.
+function clearLines() {
+  board = board.filter(row => row.some(cell => cell === null));
+  const cleared = ROWS - board.length;
+  for (let i = 0; i < cleared; i++) board.unshift(Array(COLS).fill(null));
+  score += [0, 100, 300, 500, 800][cleared] * level;
+  lines += cleared;
+  level = 1 + Math.floor(lines / 10);
+  dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+}
+
+function drawBlock(x, y, color) {
+  if (y < 0) return;
+  ctx.fillStyle = color;
+  ctx.fillRect(x * BLOCK + 1, y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+}
+
+// 보드 격자, 고정된 블록, 현재 움직이는 블록을 순서대로 그린다.
+function draw() {
+  ctx.fillStyle = '#080d17';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#202938';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      ctx.strokeRect(c * BLOCK, r * BLOCK, BLOCK, BLOCK);
+      if (board[r][c] !== null) drawBlock(c, r, board[r][c]);
+    }
+  }
+  if (!gameOver) currentPiece.shape.forEach((row, r) =>
+    row.forEach((cell, c) => {
+      if (cell) drawBlock(currentPiece.x + c, currentPiece.y + r,
+        currentPiece.color);
+    }));
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  document.getElementById('lines').textContent = lines;
+  document.getElementById('status').textContent = gameOver ? 'GAME OVER' : 'Playing';
+}
+
+// 한 칸 내릴 수 없으면 고정, 줄 제거, 새 블록 생성을 순서대로 수행한다.
+function dropPiece() {
+  if (gameOver) return;
+  if (!isCollision(currentPiece, 0, 1)) currentPiece.y++;
+  else {
+    placePiece();
+    clearLines();
+    createPiece();
+  }
+  lastDrop = performance.now();
+}
+
+// 방향키 이동과 회전은 충돌하지 않을 때만 적용한다.
+document.addEventListener('keydown', e => {
+  if (!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  if (gameOver) return;
+  if (e.key === 'ArrowLeft' && !isCollision(currentPiece, -1, 0)) currentPiece.x--;
+  if (e.key === 'ArrowRight' && !isCollision(currentPiece, 1, 0)) currentPiece.x++;
+  if (e.key === 'ArrowDown') dropPiece();
+  if (e.key === 'ArrowUp') {
+    const rotated = rotate(currentPiece.shape);
+    const candidate = { ...currentPiece, shape: rotated };
+    if (!isCollision(candidate, 0, 0)) currentPiece.shape = rotated;
+  }
+  draw();
+});
+
+// 프레임 사이 경과 시간이 dropInterval에 도달하면 자동으로 하강한다.
+function gameLoop(now) {
+  if (!gameOver && now - lastDrop >= dropInterval) dropPiece();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// 재시작 시 보드와 점수, 레벨, 시간 상태를 모두 초기화한다.
+function startGame() {
+  initBoard();
+  score = 0; level = 1; lines = 0;
+  gameOver = false; dropInterval = 1000;
+  lastDrop = performance.now();
+  createPiece();
+  draw();
+}
+document.getElementById('restart').addEventListener('click', startGame);
+startGame();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
